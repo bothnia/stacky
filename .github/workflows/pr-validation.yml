@@ -45,17 +45,7 @@ jobs:
       - name: Check coverage threshold
         run: |
           export COVERAGE=$(go tool cover -func=cover.out | awk '/^total:/ {sub(/%/,"",$3); print $3}')
-          python - <<'PY'
-            import os
-            import sys
-
-            coverage = float(os.environ["COVERAGE"])
-            threshold = 80.0
-            if coverage < threshold:
-                print(f"coverage {coverage:.2f}% below required {threshold:.0f}%")
-                sys.exit(1)
-            print(f"coverage {coverage:.2f}% meets required {threshold:.0f}%")
-PY
+          awk -v coverage="$COVERAGE" 'BEGIN { threshold = 80.0; if (coverage + 0 < threshold) { printf "coverage %.2f%% below required %.0f%%\n", coverage, threshold; exit 1 } else { printf "coverage %.2f%% meets required %.0f%%\n", coverage, threshold } }'
 
       - name: Upload coverage artifact
         uses: actions/upload-artifact@v4
