@@ -2,66 +2,45 @@
 
 
 ## Installation
-You now have the choice on how to do that, we build pre-packaged version of stacky on new releases, they can be found on the [releases](https://github.com/rockset/stacky/releases) page and we also publish a package in `pypi`.
+Stacky is distributed as a statically linked Go binary. Releases are built with [GoReleaser](https://goreleaser.com) and published automatically whenever a tag starting with `v` is pushed to this repository.
 
-### Pre-packaged
+### Pre-built binaries
+1. Download the archive that matches your operating system and architecture from the latest [GitHub Release](https://github.com/bothnia/stacky/releases).
+2. Extract the binary (Windows archives contain `stacky.exe`).
+3. Place the binary somewhere on your `$PATH` and mark it executable (`chmod +x stacky` on Unix-like systems).
 
-Using `bazel` we provide pre-packaged version, they are self contained and don't require the installation of external modules. Just drop them in a directory that is part of the `$PATH` environment variable make it executable and you are good to go.
+### Install with `go install`
+With Go 1.25.2 or newer:
 
-There is also a [xar](https://github.com/facebookincubator/xar/) version it should be faster to run but requires to have `xarexec_fuse` installed.
-
-### Pip
-```
-1. Clone this repository
-2. From this repository root run `pip install -e .`
-```
-
-### Manual
-`stacky` requires the following python3 packages installed on the host 
-1. asciitree
-2. ansicolors
-3. simple-term-menu
-4. argcomplete (for tab completion)
-```
-pip3 install asciitree ansicolors simple-term-menu argcomplete
-```
-
-After which `stacky` can be directly run with `./src/stacky/stacky.py`. We would recommend symlinking `stacky.py` into your path so you can use it anywhere
-
-## Tab Completion
-
-Stacky supports tab completion for branch names in bash and zsh. To enable it:
-
-### One-time setup
 ```bash
-# Install argcomplete
-pip3 install argcomplete
-
-# Enable global completion (recommended)
-activate-global-python-argcomplete
+go install github.com/pmenglund/stacky@latest
 ```
 
-### Per-session setup (alternative)
-If you prefer not to use global completion, you can enable it per session:
+This installs `stacky` into `$GOBIN` (or `$GOPATH/bin` if `GOBIN` is unset).
+
+### Build from source
 ```bash
-# For bash/zsh
-eval "$(register-python-argcomplete stacky)"
+git clone https://github.com/bothnia/stacky.git
+cd stacky
+go generate ./...
+go build -o bin/stacky .
 ```
 
-### Permanent setup (alternative)
-Add the completion to your shell config:
-```bash
-# For bash - add to ~/.bashrc
-eval "$(register-python-argcomplete stacky)"
+## Development workflow
+- Format code: `gofmt -w $(git ls-files '*.go')`
+- Static analysis: `go vet ./...`
+- Run tests: `go test -coverprofile=cover.out ./...` (target ≥ 80% coverage)
+- Optional CLI smoke tests: `scripts/run_cli_test_plan.sh`
 
-# For zsh - add to ~/.zshrc  
-eval "$(register-python-argcomplete stacky)"
-```
-
-After setup, you can use tab completion with commands like:
-- `stacky checkout <TAB>` - completes branch names
-- `stacky adopt <TAB>` - completes branch names
-- `stacky branch checkout <TAB>` - completes branch names
+## Release process
+1. Ensure the quality gates above pass and commit any pending changes.
+2. Create a semantic version tag (`vX.Y.Z`) and push it:
+   ```bash
+   git tag vX.Y.Z
+   git push origin vX.Y.Z
+   ```
+3. GitHub Actions runs the `GoReleaser` workflow, producing cross-platform archives and checksums on the Release page.
+4. (Optional) To test a release locally, run `goreleaser release --clean` with a valid `GITHUB_TOKEN`.
 
 ## Accessing Github
 Stacky doesn't use any git or Github APIs. It expects `git` and `gh` cli commands to work and be properly configured. For instructions on installing the github cli `gh` please read their [documentation](https://cli.github.com/manual/).

@@ -4,15 +4,15 @@
 - Exercise every implemented Stacky CLI command and flag to catch regressions before a release.
 - Validate integration points with Git, GitHub (`gh` CLI), and Stacky configuration/state files.
 - Capture edge cases (empty stacks, unsynced branches, conflicts, non-interactive shells) that historically cause issues.
-- Provide guidance for automating the scenarios as a reusable harness (e.g., bash + BATS, pytest, or Go integration tests).
+- Provide guidance for automating the scenarios as a reusable harness (e.g., bash + BATS or Go integration tests).
 
 ## Test Environment and Tooling
 1. **System prerequisites**
    - Git ≥ 2.39 with `user.name` and `user.email` configured.
    - GitHub CLI (`gh`) configured against a test account or replaced with a hermetic stub that implements the commands used in [`internal/githubcli`](../internal/githubcli/client.go).
-   - Go toolchain (for compiling Stacky) and Python ≥3.10 if legacy scripts are leveraged. When the Go toolchain cannot auto-
-     download Go 1.25 (e.g., due to lack of network access), export `GOTOOLCHAIN=local` and either supply a prebuilt Stacky
-     binary via the `STACKY_BIN` environment variable or install Go 1.25 manually before running the harness script.
+   - Go toolchain (Go 1.25.2 recommended). When the Go toolchain cannot auto-download Go 1.25 (e.g., due to lack of network
+     access), export `GOTOOLCHAIN=local` and either supply a prebuilt Stacky binary via the `STACKY_BIN` environment variable or
+     install Go 1.25 manually before running the harness script.
    - Utilities for driving interactive flows (e.g., `expect`, `script`, or `go test` with pseudo-terminals).
 2. **Repository fixtures**
    - Create a bare repository to serve as `origin`.
@@ -100,7 +100,7 @@ For each push surface (`stack`, `upstack`, `downstack`, and the root `push` alia
 ## Regression Checklist Before Release
 - [ ] Execute the scripted suites above (or corresponding automated harness) on macOS and Linux.
 - [ ] Run `go test ./...` to ensure unit/integration coverage stays green.
-- [ ] Verify binaries compiled with Bazel/Pip deliver identical behaviors for a smoke subset (info, commit, push plan).
+- [ ] Verify GoReleaser build artifacts (Linux, macOS, Windows) pass smoke tests for info, commit, and push planning flows.
 - [ ] Audit `gh` API quota usage during the tests to keep within CI limits.
 - [ ] Capture command transcripts and diffs for review when unexpected failures occur.
 
