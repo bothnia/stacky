@@ -1,0 +1,54 @@
+project_name: stacky
+
+before:
+  hooks:
+    - go mod tidy
+
+builds:
+  - id: stacky
+    main: .
+    binary: stacky
+    env:
+      - CGO_ENABLED=0
+    goos:
+      - linux
+      - darwin
+      - windows
+    goarch:
+      - amd64
+      - arm64
+    ldflags:
+      - -s -w
+
+archives:
+  - id: archive
+    builds:
+      - stacky
+    format: tar.gz
+    name_template: >-
+      {{ .ProjectName }}_{{ .Tag }}_{{ .Os }}_{{ .Arch }}
+    replacements:
+      darwin: macOS
+      amd64: x86_64
+    files:
+      - LICENSE.txt
+      - README.md
+    format_overrides:
+      - goos: windows
+        format: zip
+
+checksum:
+  name_template: checksums.txt
+
+changelog:
+  use: git
+  sort: asc
+  filters:
+    exclude:
+      - '^docs:'
+      - '^test:'
+
+release:
+  github:
+    owner: pmenglund
+    name: stacky

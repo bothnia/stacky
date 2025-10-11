@@ -299,13 +299,15 @@ func (r *restClientStub) DoWithContext(ctx context.Context, method string, path 
 	return nil
 }
 
-func (r *restClientStub) Do(string, string, io.Reader, interface{}) error                   { panic("not implemented") }
-func (r *restClientStub) Delete(string, interface{}) error                                 { panic("not implemented") }
-func (r *restClientStub) Get(string, interface{}) error                                    { panic("not implemented") }
-func (r *restClientStub) Patch(string, io.Reader, interface{}) error                       { panic("not implemented") }
-func (r *restClientStub) Post(string, io.Reader, interface{}) error                        { panic("not implemented") }
-func (r *restClientStub) Put(string, io.Reader, interface{}) error                         { panic("not implemented") }
-func (r *restClientStub) Request(string, string, io.Reader) (*http.Response, error)        { panic("not implemented") }
+func (r *restClientStub) Do(string, string, io.Reader, interface{}) error { panic("not implemented") }
+func (r *restClientStub) Delete(string, interface{}) error                { panic("not implemented") }
+func (r *restClientStub) Get(string, interface{}) error                   { panic("not implemented") }
+func (r *restClientStub) Patch(string, io.Reader, interface{}) error      { panic("not implemented") }
+func (r *restClientStub) Post(string, io.Reader, interface{}) error       { panic("not implemented") }
+func (r *restClientStub) Put(string, io.Reader, interface{}) error        { panic("not implemented") }
+func (r *restClientStub) Request(string, string, io.Reader) (*http.Response, error) {
+	panic("not implemented")
+}
 func (r *restClientStub) RequestWithContext(context.Context, string, string, io.Reader) (*http.Response, error) {
 	panic("not implemented")
 }
@@ -327,12 +329,18 @@ func (g *gqlClientStub) QueryWithContext(ctx context.Context, name string, query
 	return nil
 }
 
-func (g *gqlClientStub) Query(string, interface{}, map[string]interface{}) error                         { panic("not implemented") }
-func (g *gqlClientStub) Do(string, map[string]interface{}, interface{}) error                            { panic("not implemented") }
+func (g *gqlClientStub) Query(string, interface{}, map[string]interface{}) error {
+	panic("not implemented")
+}
+func (g *gqlClientStub) Do(string, map[string]interface{}, interface{}) error {
+	panic("not implemented")
+}
 func (g *gqlClientStub) DoWithContext(context.Context, string, map[string]interface{}, interface{}) error {
 	panic("not implemented")
 }
-func (g *gqlClientStub) Mutate(string, interface{}, map[string]interface{}) error { panic("not implemented") }
+func (g *gqlClientStub) Mutate(string, interface{}, map[string]interface{}) error {
+	panic("not implemented")
+}
 func (g *gqlClientStub) MutateWithContext(context.Context, string, interface{}, map[string]interface{}) error {
 	panic("not implemented")
 }

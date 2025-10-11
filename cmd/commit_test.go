@@ -98,4 +98,3 @@ func TestAmendCommandAmendsCommit(t *testing.T) {
 		require.Equal(t, "Initial feature", message)
 	})
 }
-
