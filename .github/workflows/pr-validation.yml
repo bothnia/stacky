@@ -46,15 +46,15 @@ jobs:
         run: |
           export COVERAGE=$(go tool cover -func=cover.out | awk '/^total:/ {sub(/%/,"",$3); print $3}')
           python - <<'PY'
-import os
-import sys
+            import os
+            import sys
 
-coverage = float(os.environ["COVERAGE"])
-threshold = 80.0
-if coverage < threshold:
-    print(f"coverage {coverage:.2f}% below required {threshold:.0f}%")
-    sys.exit(1)
-print(f"coverage {coverage:.2f}% meets required {threshold:.0f}%")
+            coverage = float(os.environ["COVERAGE"])
+            threshold = 80.0
+            if coverage < threshold:
+                print(f"coverage {coverage:.2f}% below required {threshold:.0f}%")
+                sys.exit(1)
+            print(f"coverage {coverage:.2f}% meets required {threshold:.0f}%")
 PY
 
       - name: Upload coverage artifact
