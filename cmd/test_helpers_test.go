@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"context"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -45,4 +46,20 @@ func withWorkingDir(t *testing.T, dir string, fn func()) {
 		require.NoError(t, os.Chdir(wd))
 	}()
 	fn()
+}
+
+func ensureStackBranches(t *testing.T, repoDir string) {
+	t.Helper()
+	withWorkingDir(t, repoDir, func() {
+		cmd := newBranchNewCmd()
+		cmd.SetContext(context.Background())
+		require.NoError(t, cmd.RunE(cmd, []string{"feature"}))
+		runGit(t, repoDir, "checkout", "feature")
+
+		cmd = newBranchNewCmd()
+		cmd.SetContext(context.Background())
+		require.NoError(t, cmd.RunE(cmd, []string{"sub"}))
+		runGit(t, repoDir, "checkout", "feature")
+		runGit(t, repoDir, "checkout", "main")
+	})
 }

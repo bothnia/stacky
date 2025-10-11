@@ -20,6 +20,12 @@ func TestOpenAndBasicOperations(t *testing.T) {
 	repo, err := gitstore.Open(ctx, repoDir)
 	require.NoError(t, err)
 
+	expectedRoot, err := filepath.EvalSymlinks(repoDir)
+	require.NoError(t, err)
+	actualRoot, err := filepath.EvalSymlinks(repo.Root())
+	require.NoError(t, err)
+	require.Equal(t, expectedRoot, actualRoot)
+
 	branch, err := repo.CurrentBranch(ctx)
 	require.NoError(t, err)
 	require.Equal(t, "main", branch)
@@ -72,6 +78,36 @@ func TestOpenFailsOutsideRepo(t *testing.T) {
 	dir := t.TempDir()
 	_, err := gitstore.Open(ctx, dir)
 	require.Error(t, err)
+}
+
+func TestConfigAndBranchMergeTarget(t *testing.T) {
+	ctx := context.Background()
+	repoDir := initRepo(t)
+
+	repo, err := gitstore.Open(ctx, repoDir)
+	require.NoError(t, err)
+
+	require.NoError(t, repo.CreateBranch(ctx, "feature"))
+	require.NoError(t, repo.Checkout(ctx, "main"))
+
+	runGit(t, repoDir, "config", "branch.feature.merge", "refs/heads/main")
+	runGit(t, repoDir, "config", "branch.feature.remote", ".")
+
+	target, err := repo.BranchMergeTarget(ctx, "feature")
+	require.NoError(t, err)
+	require.Equal(t, "refs/heads/main", target)
+
+	remote, err := repo.Config(ctx, "branch.feature.remote")
+	require.NoError(t, err)
+	require.Equal(t, ".", remote)
+
+	missingRemote, err := repo.Config(ctx, "branch.missing.remote")
+	require.NoError(t, err)
+	require.Equal(t, "", missingRemote)
+
+	missingTarget, err := repo.BranchMergeTarget(ctx, "missing")
+	require.NoError(t, err)
+	require.Equal(t, "", missingTarget)
 }
 
 func initRepo(t *testing.T) string {

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -24,6 +25,13 @@ type fakeRepository struct {
 func (f fakeRepository) Host() string  { return f.host }
 func (f fakeRepository) Owner() string { return f.owner }
 func (f fakeRepository) Name() string  { return f.name }
+
+func TestNewReturnsClient(t *testing.T) {
+	c := New()
+	impl, ok := c.(*client)
+	require.True(t, ok)
+	require.NotNil(t, impl)
+}
 
 func TestListPRsParsesOutput(t *testing.T) {
 	var capturedVars map[string]interface{}
@@ -226,4 +234,105 @@ func TestEditPRBaseUsesREST(t *testing.T) {
 	var payload map[string]interface{}
 	require.NoError(t, json.Unmarshal(capturedBody, &payload))
 	require.Equal(t, "develop", payload["base"])
+}
+
+func TestRestClientAdapterDelegates(t *testing.T) {
+	ctx := context.Background()
+	stub := &restClientStub{t: t}
+	adapter := restClientAdapter{client: stub}
+
+	payload := map[string]string{}
+	err := adapter.DoWithContext(ctx, "POST", "path", strings.NewReader("body"), &payload)
+	require.NoError(t, err)
+
+	require.True(t, stub.called)
+	require.Equal(t, ctx, stub.ctx)
+	require.Equal(t, "POST", stub.method)
+	require.Equal(t, "path", stub.path)
+	require.Equal(t, "body", string(stub.body))
+	require.Equal(t, "true", payload["ok"])
+}
+
+func TestGQLClientAdapterDelegates(t *testing.T) {
+	ctx := context.Background()
+	stub := &gqlClientStub{}
+	adapter := gqlClientAdapter{client: stub}
+
+	var target struct{}
+	vars := map[string]interface{}{"k": "v"}
+
+	err := adapter.QueryWithContext(ctx, "QueryName", &target, vars)
+	require.NoError(t, err)
+
+	require.True(t, stub.called)
+	require.Equal(t, ctx, stub.ctx)
+	require.Equal(t, "QueryName", stub.name)
+	require.Equal(t, &target, stub.query)
+	require.Equal(t, vars, stub.vars)
+}
+
+type restClientStub struct {
+	t      *testing.T
+	ctx    context.Context
+	method string
+	path   string
+	body   []byte
+	called bool
+}
+
+func (r *restClientStub) DoWithContext(ctx context.Context, method string, path string, body io.Reader, response interface{}) error {
+	r.ctx = ctx
+	r.method = method
+	r.path = path
+	r.called = true
+	if body != nil {
+		data, err := io.ReadAll(body)
+		require.NoError(r.t, err)
+		r.body = data
+	}
+	if resp, ok := response.(*map[string]string); ok {
+		if *resp == nil {
+			*resp = make(map[string]string)
+		}
+		(*resp)["ok"] = "true"
+	}
+	return nil
+}
+
+func (r *restClientStub) Do(string, string, io.Reader, interface{}) error                   { panic("not implemented") }
+func (r *restClientStub) Delete(string, interface{}) error                                 { panic("not implemented") }
+func (r *restClientStub) Get(string, interface{}) error                                    { panic("not implemented") }
+func (r *restClientStub) Patch(string, io.Reader, interface{}) error                       { panic("not implemented") }
+func (r *restClientStub) Post(string, io.Reader, interface{}) error                        { panic("not implemented") }
+func (r *restClientStub) Put(string, io.Reader, interface{}) error                         { panic("not implemented") }
+func (r *restClientStub) Request(string, string, io.Reader) (*http.Response, error)        { panic("not implemented") }
+func (r *restClientStub) RequestWithContext(context.Context, string, string, io.Reader) (*http.Response, error) {
+	panic("not implemented")
+}
+
+type gqlClientStub struct {
+	called bool
+	ctx    context.Context
+	name   string
+	query  interface{}
+	vars   map[string]interface{}
+}
+
+func (g *gqlClientStub) QueryWithContext(ctx context.Context, name string, query interface{}, variables map[string]interface{}) error {
+	g.called = true
+	g.ctx = ctx
+	g.name = name
+	g.query = query
+	g.vars = variables
+	return nil
+}
+
+func (g *gqlClientStub) Query(string, interface{}, map[string]interface{}) error                         { panic("not implemented") }
+func (g *gqlClientStub) Do(string, map[string]interface{}, interface{}) error                            { panic("not implemented") }
+func (g *gqlClientStub) DoWithContext(context.Context, string, map[string]interface{}, interface{}) error {
+	panic("not implemented")
+}
+func (g *gqlClientStub) Mutate(string, interface{}, map[string]interface{}) error { panic("not implemented") }
+func (g *gqlClientStub) MutateWithContext(context.Context, string, interface{}, map[string]interface{}) error {
+	panic("not implemented")
 }

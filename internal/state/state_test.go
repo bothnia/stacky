@@ -52,6 +52,25 @@ func TestClearRemovesState(t *testing.T) {
 	require.ErrorIs(t, err, os.ErrNotExist)
 }
 
+func TestLoadInvalidJSONReturnsError(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "state.json")
+	require.NoError(t, os.WriteFile(path, []byte("{invalid"), 0o644))
+
+	_, err := state.Load(path)
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "decode")
+}
+
+func TestSaveFailsWhenDirectoryMissing(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "missing", "state.json")
+
+	err := state.Save(path, state.State{Branch: "feature"})
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "write temp file")
+}
+
 func statesEqual(a, b state.State) bool {
 	aa, _ := json.Marshal(a)
 	bb, _ := json.Marshal(b)

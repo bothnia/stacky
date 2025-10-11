@@ -72,6 +72,27 @@ func TestStackForestAndCurrentStackRoot(t *testing.T) {
 	require.Equal(t, "main", root.Name)
 }
 
+func TestEngineConfigStateAndCurrentBranch(t *testing.T) {
+	ctx := context.Background()
+	repoDir := initRepo(t)
+
+	home := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(home, ".stackyconfig"), []byte("[UI]\nskip_confirm = true\n"), 0o644))
+
+	eng, err := engine.New(ctx, engine.Options{RepoPath: repoDir, HomeDir: home})
+	require.NoError(t, err)
+
+	cfg := eng.Config()
+	require.True(t, cfg.SkipConfirm)
+	require.True(t, cfg.UseForcePush)
+
+	require.Equal(t, filepath.Join(home, ".stacky.state"), eng.StatePath())
+
+	branch, err := eng.CurrentBranch(ctx)
+	require.NoError(t, err)
+	require.Equal(t, "main", branch)
+}
+
 func TestCreateBranchSetsParentRef(t *testing.T) {
 	ctx := context.Background()
 	repoDir := initRepo(t)
@@ -199,6 +220,43 @@ func TestUpdateErrorsWhenRemoteMissing(t *testing.T) {
 	_, err = eng.Update(ctx, false)
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "git fetch origin")
+}
+
+func TestUpdateFastForwardsBottomBranches(t *testing.T) {
+	ctx := context.Background()
+	repoDir := initRepo(t)
+	home := t.TempDir()
+
+	remoteRoot := t.TempDir()
+	remoteDir := filepath.Join(remoteRoot, "remote.git")
+	runGit(t, remoteRoot, "clone", "--bare", repoDir, remoteDir)
+
+	runGit(t, repoDir, "remote", "add", "origin", remoteDir)
+	runGit(t, repoDir, "fetch", "origin")
+
+	cloneParent := t.TempDir()
+	runGit(t, cloneParent, "clone", remoteDir, "upstream")
+	upstreamDir := filepath.Join(cloneParent, "upstream")
+	runGit(t, upstreamDir, "config", "user.email", "upstream@example.com")
+	runGit(t, upstreamDir, "config", "user.name", "Upstream Tester")
+	require.NoError(t, os.WriteFile(filepath.Join(upstreamDir, "REMOTE.md"), []byte("remote"), 0o644))
+	runGit(t, upstreamDir, "add", "REMOTE.md")
+	runGit(t, upstreamDir, "commit", "-m", "remote change")
+	runGit(t, upstreamDir, "push", "origin", "main")
+
+	localMainBefore := strings.TrimSpace(runGitOutput(t, repoDir, "rev-parse", "main"))
+	remoteMainHead := strings.TrimSpace(runGitOutput(t, upstreamDir, "rev-parse", "main"))
+	require.NotEqual(t, localMainBefore, remoteMainHead)
+
+	eng, err := engine.New(ctx, engine.Options{RepoPath: repoDir, HomeDir: home})
+	require.NoError(t, err)
+
+	branches, err := eng.Update(ctx, false)
+	require.NoError(t, err)
+	require.Equal(t, []string{"main"}, branches)
+
+	localMainAfter := strings.TrimSpace(runGitOutput(t, repoDir, "rev-parse", "main"))
+	require.Equal(t, remoteMainHead, localMainAfter)
 }
 
 func TestCommitFailsOnBottomBranch(t *testing.T) {
@@ -543,6 +601,45 @@ func TestDownstackSyncRebasesAncestors(t *testing.T) {
 	require.Equal(t, updatedFeatureHead, subParent)
 }
 
+func TestUpstackSyncRebasesDescendants(t *testing.T) {
+	ctx := context.Background()
+	repoDir := initRepo(t)
+
+	runGit(t, repoDir, "checkout", "feature")
+
+	eng, err := engine.New(ctx, engine.Options{RepoPath: repoDir, HomeDir: t.TempDir()})
+	require.NoError(t, err)
+
+	require.NoError(t, eng.CreateBranch(ctx, "sub"))
+
+	require.NoError(t, os.WriteFile(filepath.Join(repoDir, "sub.txt"), []byte("sub"), 0o644))
+	runGit(t, repoDir, "add", "sub.txt")
+	runGit(t, repoDir, "commit", "-m", "sub change")
+
+	runGit(t, repoDir, "checkout", "feature")
+	require.NoError(t, os.WriteFile(filepath.Join(repoDir, "feature.txt"), []byte("feature change"), 0o644))
+	runGit(t, repoDir, "add", "feature.txt")
+	runGit(t, repoDir, "commit", "-m", "feature change")
+
+	runGit(t, repoDir, "checkout", "main")
+	require.NoError(t, os.WriteFile(filepath.Join(repoDir, "main.txt"), []byte("main change"), 0o644))
+	runGit(t, repoDir, "add", "main.txt")
+	runGit(t, repoDir, "commit", "-m", "main change")
+
+	require.NoError(t, eng.UpstackSync(ctx))
+
+	mainHead := strings.TrimSpace(runGitOutput(t, repoDir, "rev-parse", "main"))
+	featureParent := strings.TrimSpace(runGitOutput(t, repoDir, "rev-parse", "refs/stack-parent/feature"))
+	require.Equal(t, mainHead, featureParent)
+
+	featureHead := strings.TrimSpace(runGitOutput(t, repoDir, "rev-parse", "feature"))
+	subParent := strings.TrimSpace(runGitOutput(t, repoDir, "rev-parse", "refs/stack-parent/sub"))
+	require.Equal(t, featureHead, subParent)
+
+	head := strings.TrimSpace(runGitOutput(t, repoDir, "symbolic-ref", "--short", "HEAD"))
+	require.Equal(t, "main", head)
+}
+
 func TestDownstackPushPushesAncestors(t *testing.T) {
 	ctx := context.Background()
 	repoDir := initRepo(t)
@@ -566,6 +663,60 @@ func TestDownstackPushPushesAncestors(t *testing.T) {
 	require.NoError(t, err)
 
 	require.NoError(t, eng.DownstackPush(ctx, engine.PushOptions{}))
+
+	_, err = os.Stat(filepath.Join(remoteDir, "refs", "heads", "feature"))
+	require.NoError(t, err)
+	_, err = os.Stat(filepath.Join(remoteDir, "refs", "heads", "sub"))
+	require.NoError(t, err)
+	_, err = os.Stat(filepath.Join(remoteDir, "refs", "heads", "main"))
+	require.True(t, os.IsNotExist(err))
+}
+
+func TestPlanUpstackPushIncludesDescendants(t *testing.T) {
+	ctx := context.Background()
+	repoDir := initRepo(t)
+
+	runGit(t, repoDir, "checkout", "feature")
+
+	eng, err := engine.New(ctx, engine.Options{RepoPath: repoDir, HomeDir: t.TempDir()})
+	require.NoError(t, err)
+
+	require.NoError(t, eng.CreateBranch(ctx, "sub"))
+
+	runGit(t, repoDir, "checkout", "feature")
+
+	plan, err := eng.PlanUpstackPush(ctx, "custom", false)
+	require.NoError(t, err)
+
+	require.Equal(t, "custom", plan.Remote)
+	require.Len(t, plan.Actions, 2)
+	require.Equal(t, "feature", plan.Actions[0].Branch)
+	require.Equal(t, "sub", plan.Actions[1].Branch)
+	require.Equal(t, "main", plan.Actions[0].Parent)
+}
+
+func TestUpstackPushPushesDescendants(t *testing.T) {
+	ctx := context.Background()
+	repoDir := initRepo(t)
+
+	runGit(t, repoDir, "checkout", "feature")
+
+	eng, err := engine.New(ctx, engine.Options{RepoPath: repoDir, HomeDir: t.TempDir()})
+	require.NoError(t, err)
+
+	require.NoError(t, eng.CreateBranch(ctx, "sub"))
+
+	require.NoError(t, os.WriteFile(filepath.Join(repoDir, "sub.txt"), []byte("sub"), 0o644))
+	runGit(t, repoDir, "add", "sub.txt")
+	runGit(t, repoDir, "commit", "-m", "sub change")
+
+	runGit(t, repoDir, "checkout", "feature")
+	remoteDir := t.TempDir()
+	runGit(t, remoteDir, "init", "--bare")
+	runGit(t, repoDir, "remote", "add", "origin", remoteDir)
+
+	runGit(t, repoDir, "checkout", "feature")
+	require.NoError(t, eng.UpstackPush(ctx, engine.PushOptions{}))
 
 	_, err = os.Stat(filepath.Join(remoteDir, "refs", "heads", "feature"))
 	require.NoError(t, err)
