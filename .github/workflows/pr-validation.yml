@@ -1,0 +1,64 @@
+name: PR Validation
+
+on:
+  pull_request:
+
+jobs:
+  build:
+    name: Validate Build
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.25.2'
+
+      - name: Cache Go build artifacts
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: ${{ runner.os }}-go-${{ hashFiles('**/go.sum') }}
+          restore-keys: |
+            ${{ runner.os }}-go-
+
+      - name: Run go generate
+        run: go generate ./...
+
+      - name: Run go vet
+        run: go vet ./...
+
+      - name: Run gofmt
+        run: gofmt -w $(git ls-files '*.go')
+
+      - name: Ensure formatting is clean
+        run: git diff --exit-code
+
+      - name: Run go test with coverage
+        run: go test -coverprofile=cover.out ./...
+
+      - name: Check coverage threshold
+        run: |
+          export COVERAGE=$(go tool cover -func=cover.out | awk '/^total:/ {sub(/%/,"",$3); print $3}')
+          python - <<'PY'
+import os
+import sys
+
+coverage = float(os.environ["COVERAGE"])
+threshold = 80.0
+if coverage < threshold:
+    print(f"coverage {coverage:.2f}% below required {threshold:.0f}%")
+    sys.exit(1)
+print(f"coverage {coverage:.2f}% meets required {threshold:.0f}%")
+PY
+
+      - name: Upload coverage artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage
+          path: cover.out
