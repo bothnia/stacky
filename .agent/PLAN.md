@@ -14,7 +14,7 @@ The goal is to replace the existing Python implementation of the `stacky` comman
 - [ ] Port interactive and non-interactive commands (`info`, `stack sync`, `branch` subcommands, commit helpers, and tree printers) to Go, using `go-git` and `lipgloss` where appropriate (`info` scopes render via lipgloss; checkout/commit flows handle CLI flags and interactive prompts; `stacky log`, `stacky continue`, `stacky update`, `stacky stack sync`, `stacky stack push`, and `--pr` annotations now go through engine helpers; remaining menus, push PR flows, and advanced sync scenarios still TODO).
 - [ ] Implement GitHub-centric functionality (`inbox`, `prs`, PR creation during `push`) in Go, including wrappers over the `gh` CLI and accompanying tests or fakes.
 - [ ] Add parity and regression tests plus end-to-end smoke scripts to ensure the Go binary matches Python behavior on representative repository fixtures.
-- [ ] Replace packaging, entry points, and documentation so the Go binary becomes the primary deliverable while leaving migration notes for any remaining Python components.
+- [ ] Replace packaging, entry points, and documentation so the Go binary becomes the primary deliverable while leaving migration notes for any remaining Python components (GoReleaser now publishes a Homebrew tap formula and README documents `brew install stacky`; remaining tasks cover migration notes and deprecating Python entry points).
 
 ## Surprises & Discoveries
 

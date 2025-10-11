@@ -3,6 +3,15 @@
 ## Installation
 Stacky is distributed as a statically linked Go binary. Releases are built with [GoReleaser](https://goreleaser.com) and published automatically whenever a tag starting with `v` is pushed to this repository.
 
+### Homebrew (macOS and Linux)
+The release pipeline publishes a formula to the [`bothnia/homebrew-stacky`](https://github.com/bothnia/homebrew-stacky) tap. Homebrew will fetch that tap automatically when you install:
+
+```bash
+brew install bothnia/stacky/stacky
+```
+
+After the tap has been added you can simply run `brew install stacky` or `brew upgrade stacky` for future updates.
+
 ### Pre-built binaries
 1. Download the archive that matches your operating system and architecture from the latest [GitHub Release](https://github.com/bothnia/stacky/releases).
 2. Extract the binary (Windows archives contain `stacky.exe`).
@@ -38,8 +47,9 @@ go build -o bin/stacky .
    git tag vX.Y.Z
    git push origin vX.Y.Z
    ```
-3. GitHub Actions runs the `GoReleaser` workflow, producing cross-platform archives and checksums on the Release page.
-4. (Optional) To test a release locally, run `goreleaser release --clean` with a valid `GITHUB_TOKEN`.
+3. Ensure the repository secret `HOMEBREW_TAP_GITHUB_TOKEN` is configured with push access to `bothnia/homebrew-stacky`.
+4. GitHub Actions runs the `GoReleaser` workflow, producing cross-platform archives, checksums, and a Homebrew formula in the tap.
+5. (Optional) To test a release locally, run `goreleaser release --clean` with a valid `GITHUB_TOKEN` and `HOMEBREW_TAP_GITHUB_TOKEN`.
 
 ## Accessing Github
 Stacky doesn't use any git or Github APIs. It expects `git` and `gh` cli commands to work and be properly configured. For instructions on installing the github cli `gh` please read their [documentation](https://cli.github.com/manual/).

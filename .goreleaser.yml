@@ -51,3 +51,21 @@ release:
   github:
     owner: bothnia
     name: stacky
+
+brews:
+  - name: stacky
+    homepage: https://github.com/bothnia/stacky
+    description: Tooling for managing stacks of dependent Git branches and PRs.
+    license: MIT
+    commit_author:
+      name: stacky-bot
+      email: releases@bothnia.com
+    tap:
+      owner: bothnia
+      name: homebrew-stacky
+      token: "{{ .Env.HOMEBREW_TAP_GITHUB_TOKEN }}"
+    folder: Formula
+    install: |
+      bin.install "stacky"
+    test: |
+      system "#{bin}/stacky", "--version"
