@@ -16,8 +16,19 @@ The CLI is implemented using spf13/cobra, where the `RunE` just invokes a functi
 
 Terminal coloring is done using the `charmbracelet/lipgloss` module.
 
-Git manipulation is done using the `go-git` module, and GitHub interactions using `google/go-github`.
+Git manipulation is done using the `go-git` module, and GitHub interactions using `github.com/cli/go-gh`.
+
+When using external modules, wrap them in an interface, so that direct calls to the module is avoided, and use maxbrunsfeld/counterfeiter to generate a fake for them.
 
 ## Testing
 
 Tests should be written using the testify module, with `require` and `assert`
+
+## Definition of Donw
+
+Before a task is done, it should pass the following checklist:
+
+1. `go generate ./...`
+2. `go vet ./...`
+3. `gofmt ./...`
+4. `go test -coverprofile cover.out ./...` with at least 80%
