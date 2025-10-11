@@ -10,7 +10,9 @@
 1. **System prerequisites**
    - Git ≥ 2.39 with `user.name` and `user.email` configured.
    - GitHub CLI (`gh`) configured against a test account or replaced with a hermetic stub that implements the commands used in [`internal/githubcli`](../internal/githubcli/client.go).
-   - Go toolchain (for compiling Stacky) and Python ≥3.10 if legacy scripts are leveraged.
+   - Go toolchain (for compiling Stacky) and Python ≥3.10 if legacy scripts are leveraged. When the Go toolchain cannot auto-
+     download Go 1.25 (e.g., due to lack of network access), export `GOTOOLCHAIN=local` and either supply a prebuilt Stacky
+     binary via the `STACKY_BIN` environment variable or install Go 1.25 manually before running the harness script.
    - Utilities for driving interactive flows (e.g., `expect`, `script`, or `go test` with pseudo-terminals).
 2. **Repository fixtures**
    - Create a bare repository to serve as `origin`.

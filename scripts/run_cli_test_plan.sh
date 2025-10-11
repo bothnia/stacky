@@ -160,7 +160,7 @@ setup_environment() {
       export GOMODCACHE="$go_cache_tmp"
       export GOPATH="$go_cache_tmp"
     fi
-    if ! GOFLAGS="${GOFLAGS:-}" go build -o "$STACKY_BIN" .; then
+    if ! GOTOOLCHAIN="${GOTOOLCHAIN:-local}" GOFLAGS="${GOFLAGS:-}" go build -o "$STACKY_BIN" .; then
       log "Go build failed; reusing existing binary"
     fi
     if [[ -n "$go_cache_tmp" ]]; then
@@ -171,6 +171,16 @@ setup_environment() {
   fi
 
   if [[ ! -x "$STACKY_BIN" ]]; then
+    if [[ $have_go -eq 1 ]]; then
+      local detected_version
+      detected_version=$(go version 2>/dev/null | awk '{print $3}')
+      if [[ -z "$detected_version" ]]; then
+        detected_version=$(go env GOVERSION 2>/dev/null)
+      fi
+      if [[ -n "$detected_version" ]]; then
+        log "Detected Go toolchain '$detected_version'. Install Go 1.25+ or provide STACKY_BIN pointing to a prebuilt binary."
+      fi
+    fi
     fail "Stacky binary missing; build failed and no existing binary available"
   fi
 
