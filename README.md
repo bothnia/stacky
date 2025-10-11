@@ -1,6 +1,5 @@
 `stacky` is a homebrewed tool to manage stacks of PRs. This allows developers to easily manage many smaller, more targeted PRs that depend on each other.
 
-
 ## Installation
 Stacky is distributed as a statically linked Go binary. Releases are built with [GoReleaser](https://goreleaser.com) and published automatically whenever a tag starting with `v` is pushed to this repository.
 
@@ -13,7 +12,7 @@ Stacky is distributed as a statically linked Go binary. Releases are built with 
 With Go 1.25.2 or newer:
 
 ```bash
-go install github.com/pmenglund/stacky@latest
+go install github.com/bothnia/stacky@latest
 ```
 
 This installs `stacky` into `$GOBIN` (or `$GOPATH/bin` if `GOBIN` is unset).
@@ -62,15 +61,15 @@ Syntax is as follows:
 - Based on the first argument (`stack` vs `upstack` vs `downstack`), the following commands operate on the entire current stack, everything upstack from the current PR (inclusive), or everything downstack from the current PR:
     - `stacky stack info [--pr]`
     - `stacky stack sync`: sync (rebase) branches in the stack on top of their parents
-    - `stacky stack push [--no-pr]`: push to origin, optionally not creating PRs if they don’t exist
-- `stacky upstack onto <target>`: restack the current branch (and everything upstack from it) on top of another branch (like `gt us onto`), useful if you’ve made a separate PR that you want to include in your stack
-- `stacky continue`: continue an interrupted stacky sync command (because of conflicts)
+    - `stacky stack push [--no-pr]`: push to origin, optionally not creating PRs if they don’t exist
+- `stacky upstack onto <target>`: restack the current branch (and everything upstack from it) on top of another branch (like `gt us onto`), useful if you’ve made a separate PR that you want to include in your stack
+- `stacky continue`: continue an interrupted stacky sync command (because of conflicts)
 - `stacky update`: will pull changes from github and update master, and deletes branches that have been merged into master
 
-The indicators (`*`, `~`, `!`) mean:
-- `*` — this is the current branch
-- `~` — the branch is not in sync with the remote branch (you should push)
-- `!` — the branch is not in sync with its parent in the stack (you should run `stacky stack sync`, which will do some rebases)
+The indicators (`*`, `~`, `!`) mean:
+- `*` — this is the current branch
+- `~` — the branch is not in sync with the remote branch (you should push)
+- `!` — the branch is not in sync with its parent in the stack (you should run `stacky stack sync`, which will do some rebases)
 
 ```
 $ stacky --help
