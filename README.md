@@ -74,37 +74,44 @@ The indicators (`*`, `~`, `!`) mean:
 
 ```
 $ stacky --help
-usage: stacky [-h] [--color {always,auto,never}]
-              {continue,info,commit,amend,branch,b,stack,s,upstack,us,downstack,ds,update,import,adopt,land,push,sync,checkout,co,sco,inbox,prs,fold} ...
+Manage stacks of git branches and pull requests
 
-Handle git stacks
+Usage:
+  stacky [command]
 
-positional arguments:
-  {continue,info,commit,amend,branch,b,stack,s,upstack,us,downstack,ds,update,import,adopt,land,push,sync,checkout,co,sco,inbox,prs,fold}
-    continue            Continue previously interrupted command
-    info                Stack info
-    commit              Commit
-    amend               Shortcut for amending last commit
-    branch (b)          Operations on branches
-    stack (s)           Operations on the full current stack
-    upstack (us)        Operations on the current upstack
-    downstack (ds)      Operations on the current downstack
-    update              Update repo
-    import              Import Graphite stack
-    adopt               Adopt one branch
-    land                Land bottom-most PR on current stack
-    push                Alias for downstack push
-    sync                Alias for stack sync
-    checkout (co)       Checkout a branch
-    sco                 Checkout a branch in this stack
-    inbox               List all active GitHub pull requests for the current user
-    prs                 Interactive PR management - select and edit PR descriptions
-    fold                Fold current branch into parent branch and delete current branch
+Available Commands:
+  adopt       Adopt one branch
+  amend       Shortcut for amending the last commit without opening an editor
+  branch      Operations on branches
+  checkout    Checkout a branch
+  commit      Create a commit on the current stack branch
+  completion  Generate the autocompletion script for the specified shell
+  continue    Continue previously interrupted command
+  down        Go down in the current stack (towards master/main)
+  downstack   Operations on the current downstack
+  fold        Fold current branch into parent branch and delete current branch
+  help        Help about any command
+  import      Import Graphite stack
+  inbox       List all active GitHub pull requests for the current user
+  info        Stack info
+  land        Land bottom-most PR on current stack
+  log         Show git log with conditional merge handling
+  prs         Interactive PR management
+  push        Alias for downstack push
+  sco         Checkout a branch in this stack
+  stack       Operations on the full current stack
+  sync        Alias for stack sync
+  up          Go up in the current stack (away from master/main)
+  update      Update repo, bottom branches must exist in remote
+  upstack     Operations on the current upstack
 
-optional arguments:
-  -h, --help            show this help message and exit
-  --color {always,auto,never}
-                        Colorize output and error
+Flags:
+      --color string         colorize output (always|auto|never) (default "auto")
+  -h, --help                 help for stacky
+      --log-level string     set the log level (default "info")
+  -r, --remote-name string   git remote used by push commands (default "origin")
+
+Use "stacky [command] --help" for more information about a command.
 ```
 
 ### Sample Workflow 
