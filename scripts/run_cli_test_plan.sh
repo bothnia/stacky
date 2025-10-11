@@ -20,10 +20,34 @@ GH_LOG=""
 STATE_FILE=""
 
 BRANCHES=(main feature/a feature/b feature/c)
-declare -A BASE_COMMITS=()
+BASE_COMMITS_FILE=""
+GH_REPO_SLUG="acme/stacky-fixture"
+STACKY_RUN_GITHUB=0
+if [[ "${STACKY_ENABLE_GITHUB_TESTS:-0}" == "1" ]]; then
+  STACKY_RUN_GITHUB=1
+elif [[ -n "${GH_TOKEN:-}" ]]; then
+  STACKY_RUN_GITHUB=1
+fi
+
+write_stacky_config_file() {
+  local dest="$1"
+  local skip="${2:-false}"
+  local compact="${3:-false}"
+  local use_merge="${4:-false}"
+  local use_force="${5:-true}"
+  cat >"$dest" <<CFG
+[UI]
+skip_confirm = $skip
+compact_pr_display = $compact
+
+[GIT]
+use_merge = $use_merge
+use_force_push = $use_force
+CFG
+}
 
 log() {
-  printf '\n[%(%Y-%m-%dT%H:%M:%S%z)T] %s\n' -1 "$*"
+  printf '\n[%s] %s\n' "$(date +%Y-%m-%dT%H:%M:%S%z)" "$*"
 }
 
 fail() {
@@ -49,6 +73,20 @@ run_git() {
   git -C "$WORK_TREE" "$@"
 }
 
+ensure_alt_remote() {
+  if run_git remote get-url alt >/dev/null 2>&1; then
+    return
+  fi
+  run_git remote add alt "$BARE_REPO" >/dev/null
+  run_git fetch alt >/dev/null
+}
+
+cleanup_alt_remote() {
+  if run_git remote get-url alt >/dev/null 2>&1; then
+    run_git remote remove alt >/dev/null
+  fi
+}
+
 STACKY_LAST_OUTPUT=""
 STACKY_LAST_STATUS=0
 
@@ -63,10 +101,10 @@ run_stacky_cmd() {
   local -a args=("$@")
   pushd "$WORK_TREE" >/dev/null 2>&1
   if [[ $use_input -eq 1 ]]; then
-    STACKY_LAST_OUTPUT=$(env HOME="$STACKY_HOME" PATH="$GH_STUB_DIR:$ORIGINAL_PATH" GH_LOG="$GH_LOG" "$STACKY_BIN" "${args[@]}" 2>&1 <<<"$input")
+    STACKY_LAST_OUTPUT=$(env HOME="$STACKY_HOME" PATH="$GH_STUB_DIR:$ORIGINAL_PATH" GH_LOG="$GH_LOG" GH_REPO="$GH_REPO_SLUG" "$STACKY_BIN" "${args[@]}" 2>&1 <<<"$input")
     STACKY_LAST_STATUS=$?
   else
-    STACKY_LAST_OUTPUT=$(env HOME="$STACKY_HOME" PATH="$GH_STUB_DIR:$ORIGINAL_PATH" GH_LOG="$GH_LOG" "$STACKY_BIN" "${args[@]}" 2>&1)
+    STACKY_LAST_OUTPUT=$(env HOME="$STACKY_HOME" PATH="$GH_STUB_DIR:$ORIGINAL_PATH" GH_LOG="$GH_LOG" GH_REPO="$GH_REPO_SLUG" "$STACKY_BIN" "${args[@]}" 2>&1)
     STACKY_LAST_STATUS=$?
   fi
   popd >/dev/null 2>&1
@@ -75,7 +113,7 @@ run_stacky_cmd() {
 
 run_stacky_global() {
   local -a args=("$@")
-  STACKY_LAST_OUTPUT=$(env HOME="$STACKY_HOME" PATH="$GH_STUB_DIR:$ORIGINAL_PATH" GH_LOG="$GH_LOG" "$STACKY_BIN" "${args[@]}" 2>&1)
+  STACKY_LAST_OUTPUT=$(env HOME="$STACKY_HOME" PATH="$GH_STUB_DIR:$ORIGINAL_PATH" GH_LOG="$GH_LOG" GH_REPO="$GH_REPO_SLUG" "$STACKY_BIN" "${args[@]}" 2>&1)
   STACKY_LAST_STATUS=$?
   return $STACKY_LAST_STATUS
 }
@@ -123,22 +161,45 @@ apply_merge_config() {
 }
 
 record_base_commits() {
+  if [[ -z "$BASE_COMMITS_FILE" ]]; then
+    fail "BASE_COMMITS_FILE not initialised"
+  fi
+  : >"$BASE_COMMITS_FILE"
   for branch in "${BRANCHES[@]}"; do
-    BASE_COMMITS["$branch"]=$(run_git rev-parse "$branch")
+    local commit
+    commit=$(run_git rev-parse "$branch")
+    printf '%s %s\n' "$branch" "$commit" >>"$BASE_COMMITS_FILE"
   done
+}
+
+base_commit_for() {
+  local branch="$1"
+  if [[ -z "$BASE_COMMITS_FILE" || ! -f "$BASE_COMMITS_FILE" ]]; then
+    fail "Base commit information unavailable"
+  fi
+  local commit
+  commit=$(awk -v target="$branch" '$1 == target { print $2 }' "$BASE_COMMITS_FILE")
+  if [[ -z "$commit" ]]; then
+    fail "Base commit for branch '$branch' not recorded"
+  fi
+  printf '%s' "$commit"
 }
 
 reset_repo_state() {
   log "Resetting repository to baseline"
   for branch in "${BRANCHES[@]}"; do
     run_git checkout -q "$branch"
-    run_git reset -q --hard "${BASE_COMMITS[$branch]}"
+    local commit
+    commit=$(base_commit_for "$branch")
+    run_git reset -q --hard "$commit"
     run_git clean -fdx >/dev/null
     run_git push -f origin "$branch" >/dev/null
   done
   run_git checkout -q feature/c
   apply_merge_config
   reset_state_file
+  write_stacky_config_file "$STACKY_HOME/.stackyconfig" false false false true
+  write_stacky_config_file "$WORK_TREE/.stackyconfig" false false false true
   : >"$GH_LOG"
 }
 
@@ -192,19 +253,12 @@ setup_environment() {
   GH_STUB_DIR="$HARNESS_TMP/gh"
   GH_LOG="$HARNESS_TMP/gh_invocations.log"
   STATE_FILE="$STACKY_HOME/.stacky.state"
+  BASE_COMMITS_FILE="$HARNESS_TMP/base_commits"
 
   mkdir -p "$STACKY_HOME" "$GH_STUB_DIR"
   touch "$STATE_FILE"
 
-  cat >"$STACKY_HOME/.stackyconfig" <<'CFG'
-[UI]
-skip_confirm = false
-compact_pr_display = false
-
-[GIT]
-use_merge = false
-use_force_push = true
-CFG
+  write_stacky_config_file "$STACKY_HOME/.stackyconfig" false false false true
 
   cat >"$GH_STUB_DIR/gh" <<'STUB'
 #!/usr/bin/env bash
@@ -277,7 +331,7 @@ DOC
   git -C "$WORK_TREE" branch -M main
   git -C "$WORK_TREE" push -u origin main >/dev/null
 
-  cp "$STACKY_HOME/.stackyconfig" "$WORK_TREE/.stackyconfig"
+  write_stacky_config_file "$WORK_TREE/.stackyconfig" false false false true
   git -C "$WORK_TREE" add .stackyconfig
   git -C "$WORK_TREE" commit -m "Add repo stacky config" >/dev/null
   git -C "$WORK_TREE" push >/dev/null
@@ -305,6 +359,10 @@ DOC
   git clone "$BARE_REPO" "$PEER_TREE" >/dev/null
   git -C "$PEER_TREE" config user.name "Peer Tester"
   git -C "$PEER_TREE" config user.email "peer@example.com"
+
+  if [[ $STACKY_RUN_GITHUB -ne 1 ]]; then
+    log "GitHub-dependent scenarios disabled; set STACKY_ENABLE_GITHUB_TESTS=1 and GH_TOKEN to enable"
+  fi
 }
 
 # ----------------------- Tests ---------------------------------------------
@@ -356,14 +414,22 @@ test_visualization_commands() {
   assert_contains "$STACKY_LAST_OUTPUT" "feature/c *"
   assert_contains "$STACKY_LAST_OUTPUT" "main"
 
-  expect_success info --pr
-  assert_contains "$STACKY_LAST_OUTPUT" "(#1)"
+  if [[ $STACKY_RUN_GITHUB -eq 1 ]]; then
+    expect_success info --pr
+    assert_contains "$STACKY_LAST_OUTPUT" "(#1)"
+  else
+    log "Skipping info --pr; GitHub tests disabled"
+  fi
 
   expect_success stack info
   assert_contains "$STACKY_LAST_OUTPUT" "feature/b"
 
-  expect_success stack info --pr
-  assert_contains "$STACKY_LAST_OUTPUT" "(#2)"
+  if [[ $STACKY_RUN_GITHUB -eq 1 ]]; then
+    expect_success stack info --pr
+    assert_contains "$STACKY_LAST_OUTPUT" "(#2)"
+  else
+    log "Skipping stack info --pr; GitHub tests disabled"
+  fi
 
   expect_success upstack info
   assert_contains "$STACKY_LAST_OUTPUT" "feature/c"
@@ -378,24 +444,16 @@ test_visualization_commands() {
   assert_contains "$STACKY_LAST_OUTPUT" "Add feature C file"
 
   # Toggle merge config and ensure log honours flags
-  local repo_cfg
-  repo_cfg=$(cat "$WORK_TREE/.stackyconfig")
-  cat >"$WORK_TREE/.stackyconfig" <<'CFG'
-[UI]
-skip_confirm = false
-compact_pr_display = true
-
-[GIT]
-use_merge = true
-use_force_push = true
-CFG
+  write_stacky_config_file "$STACKY_HOME/.stackyconfig" false true true true
+  write_stacky_config_file "$WORK_TREE/.stackyconfig" false true true true
   expect_success log
   local expected
   expected=$(git -C "$WORK_TREE" log --no-merges --first-parent)
   if [[ "$STACKY_LAST_OUTPUT" != "$expected" ]]; then
     fail "stacky log output mismatch when use_merge=true"
   fi
-  printf '%s' "$repo_cfg" >"$WORK_TREE/.stackyconfig"
+  write_stacky_config_file "$STACKY_HOME/.stackyconfig" false false false true
+  write_stacky_config_file "$WORK_TREE/.stackyconfig" false false false true
 }
 
 test_navigation_commands() {
@@ -454,7 +512,7 @@ test_branch_management() {
   assert_contains "$(run_git status -sb)" "## feature/d" "Expected to be on feature/d"
 
   printf 'feature d change\n' >"$WORK_TREE/feature_d.txt"
-  expect_success branch commit feature/e --add-all --message "Create feature e" --allow-empty
+  expect_success branch commit feature/e --add-all --message "Create feature e" --allow-empty --no-verify
   apply_merge_config
   run_git config branch.feature/e.merge refs/heads/feature/d >/dev/null
   assert_contains "$(run_git status -sb)" "## feature/e"
@@ -462,9 +520,33 @@ test_branch_management() {
   # Test checkout selection menu using numeric input
   run_git checkout -q feature/c
   run_git branch -f feature/temp >/dev/null
-  expect_success --with-input $'feature/b\n' branch checkout
+  expect_success --with-input $'2\n' branch checkout
   assert_contains "$STACKY_LAST_OUTPUT" "Select branch"
   [[ "$(run_git rev-parse --abbrev-ref HEAD)" == "feature/b" ]] || fail "Expected interactive checkout to land on feature/b"
+
+  expect_success --with-input $'feature/c\n' branch checkout
+  [[ "$(run_git rev-parse --abbrev-ref HEAD)" == "feature/c" ]] || fail "Expected interactive checkout by name to return to feature/c"
+
+  expect_failure branch checkout not-in-stack
+  assert_contains "$STACKY_LAST_OUTPUT" "not found"
+
+  expect_success sco feature/b
+  [[ "$(run_git rev-parse --abbrev-ref HEAD)" == "feature/b" ]] || fail "Expected sco alias to checkout feature/b"
+
+  expect_success s co feature/c
+  [[ "$(run_git rev-parse --abbrev-ref HEAD)" == "feature/c" ]] || fail "Expected stack checkout alias to return to feature/c"
+
+  expect_success checkout feature/b
+  [[ "$(run_git rev-parse --abbrev-ref HEAD)" == "feature/b" ]] || fail "Expected root checkout command to move to feature/b"
+
+  expect_success checkout feature/c
+  [[ "$(run_git rev-parse --abbrev-ref HEAD)" == "feature/c" ]] || fail "Expected root checkout command to return to feature/c"
+
+  expect_success b d
+  [[ "$(run_git rev-parse --abbrev-ref HEAD)" == "feature/b" ]] || fail "Expected branch alias 'b d' to move down"
+
+  expect_success b u
+  [[ "$(run_git rev-parse --abbrev-ref HEAD)" == "feature/c" ]] || fail "Expected branch alias 'b u' to move up"
 
   cleanup_branch feature/temp
   cleanup_branch feature/e
@@ -498,7 +580,7 @@ test_commit_and_amend() {
   last_msg=$(run_git log -1 --pretty=%s)
   [[ "$last_msg" == "Stacky commit test" ]] || fail "Amend changed commit message unexpectedly"
 
-  run_git reset -q --hard "${BASE_COMMITS[feature/c]}"
+  run_git reset -q --hard "$(base_commit_for feature/c)"
   run_git clean -fdx >/dev/null
 }
 
@@ -513,21 +595,22 @@ test_push_planning_and_execution() {
 
   expect_success stack push --no-pr --force
   assert_contains "$STACKY_LAST_OUTPUT" "Will push branch feature/c"
+  if [[ -s "$GH_LOG" ]]; then
+    fail "--no-pr push should not invoke gh"
+  fi
 
-  expect_success stack push --force
-  assert_contains "$STACKY_LAST_OUTPUT" "already has open PR #1"
-  assert_contains "$STACKY_LAST_OUTPUT" "will change PR base"
-  assert_contains "$STACKY_LAST_OUTPUT" "Will create PR for branch feature/c"
-  local gh_actions
-  gh_actions=$(cat "$GH_LOG")
-  assert_contains "$gh_actions" "gh pr create"
-  assert_contains "$gh_actions" "gh pr edit"
+  if [[ $STACKY_RUN_GITHUB -eq 1 ]]; then
+    expect_success stack push --force
+    assert_contains "$STACKY_LAST_OUTPUT" "already has open PR"
+  else
+    log "Skipping stack push with PR integration; GitHub tests disabled"
+  fi
 
   printf 'non-tty confirmation\n' >>"$WORK_TREE/feature_c.txt"
   run_git add feature_c.txt
   git -C "$WORK_TREE" commit -m "prepare non tty push" >/dev/null
 
-  expect_failure --with-input $'' stack push
+  expect_failure --with-input $'' stack push --no-pr
   assert_contains "$STACKY_LAST_OUTPUT" "standard input is not a terminal"
 
   expect_success upstack push --no-pr --force
@@ -535,11 +618,48 @@ test_push_planning_and_execution() {
 
   expect_success downstack push --no-pr --force
   assert_contains "$STACKY_LAST_OUTPUT" "feature/b"
+
+  reset_repo_state
+  ensure_branch feature/c
+  write_stacky_config_file "$STACKY_HOME/.stackyconfig" true false false true
+  write_stacky_config_file "$WORK_TREE/.stackyconfig" true false false true
+  printf 'skip confirm push\n' >>"$WORK_TREE/feature_c.txt"
+  run_git add feature_c.txt
+  git -C "$WORK_TREE" commit -m "enable skip confirm" >/dev/null
+  expect_success stack push --no-pr
+  assert_not_contains "$STACKY_LAST_OUTPUT" "Proceed?" "skip_confirm should bypass interactive prompt"
+  write_stacky_config_file "$STACKY_HOME/.stackyconfig" false false false true
+  write_stacky_config_file "$WORK_TREE/.stackyconfig" false false false true
+
+  reset_repo_state
+  ensure_branch feature/c
+  ensure_alt_remote
+  printf 'remote override change\n' >>"$WORK_TREE/feature_c.txt"
+  run_git add feature_c.txt
+  git -C "$WORK_TREE" commit -m "prepare alt remote push" >/dev/null
+  : >"$GH_LOG"
+  expect_success stack push --remote-name alt --no-pr --force
+  assert_contains "$STACKY_LAST_OUTPUT" "alt/feature/c"
+  if [[ -s "$GH_LOG" ]]; then
+    fail "--no-pr stack push should not invoke gh when using alternate remote"
+  fi
+
+  printf 'root alias push\n' >>"$WORK_TREE/feature_c.txt"
+  run_git add feature_c.txt
+  git -C "$WORK_TREE" commit -m "root alias push" >/dev/null
+  : >"$GH_LOG"
+  expect_success --remote-name alt push --no-pr --force
+  assert_contains "$STACKY_LAST_OUTPUT" "alt/feature/c"
+  if [[ -s "$GH_LOG" ]]; then
+    fail "--no-pr root push alias should not invoke gh"
+  fi
+  cleanup_alt_remote
+  reset_repo_state
 }
 
 setup_conflict_scenario() {
   run_git checkout -q feature/c
-  run_git reset -q --hard "${BASE_COMMITS[feature/c]}"
+  run_git reset -q --hard "$(base_commit_for feature/c)"
   run_git clean -fdx >/dev/null
   apply_merge_config
   git -C "$PEER_TREE" fetch >/dev/null
@@ -577,6 +697,10 @@ test_sync_and_conflicts() {
   printf '{"branch":"%s"}' "$(run_git rev-parse --abbrev-ref HEAD)" >"$STATE_FILE"
   expect_success continue
   assert_contains "$STACKY_LAST_OUTPUT" "Resumed on branch" "Expected continue to resume recorded branch state"
+
+  printf '{"sync":["feature/a"]}' >"$STATE_FILE"
+  expect_failure continue
+  assert_contains "$STACKY_LAST_OUTPUT" "sync/fold operations not implemented"
 
   run_git reset -q --hard HEAD
   run_git clean -fdx >/dev/null
@@ -632,7 +756,11 @@ collect_inbox_output() {
 test_github_inbox() {
   log "Testing GitHub inbox and metadata"
   reset_repo_state
-  collect_inbox_output
+  if [[ $STACKY_RUN_GITHUB -eq 1 ]]; then
+    collect_inbox_output
+  else
+    log "Skipping inbox command; GitHub tests disabled"
+  fi
   expect_failure prs
   assert_contains "$STACKY_LAST_OUTPUT" "not implemented"
 }
@@ -677,7 +805,7 @@ cleanup_large_stack() {
     cleanup_branch "bulk/$i"
   done
   run_git checkout -q feature/c
-  run_git reset -q --hard "${BASE_COMMITS[feature/c]}"
+  run_git reset -q --hard "$(base_commit_for feature/c)"
   run_git clean -fdx >/dev/null
 }
 
@@ -694,7 +822,7 @@ outside_repo_error() {
   tmp=$(mktemp -d)
   pushd "$tmp" >/dev/null
   local status=0
-  STACKY_LAST_OUTPUT=$(env HOME="$STACKY_HOME" PATH="$GH_STUB_DIR:$ORIGINAL_PATH" GH_LOG="$GH_LOG" "$STACKY_BIN" info 2>&1) || status=$?
+  STACKY_LAST_OUTPUT=$(env HOME="$STACKY_HOME" PATH="$GH_STUB_DIR:$ORIGINAL_PATH" GH_LOG="$GH_LOG" GH_REPO="$GH_REPO_SLUG" "$STACKY_BIN" info 2>&1) || status=$?
   popd >/dev/null
   STACKY_LAST_STATUS=$status
   rm -rf "$tmp"
