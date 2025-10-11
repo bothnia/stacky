@@ -28,10 +28,7 @@ archives:
       - stacky
     format: tar.gz
     name_template: >-
-      {{ .ProjectName }}_{{ .Tag }}_{{ .Os }}_{{ .Arch }}
-    replacements:
-      darwin: macOS
-      amd64: x86_64
+      {{ .ProjectName }}_{{ .Tag }}_{{ replace .Os "darwin" "macOS" }}_{{ replace .Arch "amd64" "x86_64" }}
     files:
       - LICENSE.txt
       - README.md
