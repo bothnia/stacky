@@ -49,5 +49,5 @@ changelog:
 
 release:
   github:
-    owner: pmenglund
+    owner: bothnia
     name: stacky
