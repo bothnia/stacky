@@ -1,6 +1,6 @@
 module github.com/pmenglund/stacky
 
-go 1.25
+go 1.25.2
 
 require (
 	github.com/charmbracelet/lipgloss v1.1.0

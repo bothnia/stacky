@@ -10,7 +10,7 @@ The file `.agent/PLAN.md` contains the execution plan, for what must be done nex
 
 ## Code Style
 
-The go version used is v1.25, and the code should be written in a a way so it is easily testable.
+The go version used is v1.25.2, and the code should be written in a a way so it is easily testable.
 
 The CLI is implemented using spf13/cobra, where the `RunE` just invokes a function which has minimal logic. If any validation is needed, it should be done in `PreRunE`.
 
