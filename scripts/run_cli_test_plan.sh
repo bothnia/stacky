@@ -523,6 +523,10 @@ test_push_planning_and_execution() {
   assert_contains "$gh_actions" "gh pr create"
   assert_contains "$gh_actions" "gh pr edit"
 
+  printf 'non-tty confirmation\n' >>"$WORK_TREE/feature_c.txt"
+  run_git add feature_c.txt
+  git -C "$WORK_TREE" commit -m "prepare non tty push" >/dev/null
+
   expect_failure --with-input $'' stack push
   assert_contains "$STACKY_LAST_OUTPUT" "standard input is not a terminal"
 
