@@ -48,7 +48,7 @@ jobs:
           awk -v coverage="$COVERAGE" 'BEGIN { threshold = 80.0; if (coverage + 0 < threshold) { printf "coverage %.2f%% below required %.0f%%\n", coverage, threshold; exit 1 } else { printf "coverage %.2f%% meets required %.0f%%\n", coverage, threshold } }'
 
       - name: Upload coverage artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: coverage
           path: cover.out
